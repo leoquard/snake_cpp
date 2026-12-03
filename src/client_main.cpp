@@ -1,9 +1,23 @@
 #include "snake/ui/input.hpp"
 #include "snake/ui/terminal.hpp"
-
+#include <deque>
 #include <signal.h>
 
 namespace snake {
+
+struct Cell
+{
+  int row;
+  int col;
+};
+
+struct Step
+{
+  int dr;
+  int dc;
+};
+
+std::deque<Cell> SnakeBody;
 
 volatile sig_atomic_t go_running = 1;
 
@@ -11,11 +25,39 @@ constexpr int kBoardRows = 16;
 constexpr int kBoardCols = 40;
 constexpr int kFrameMs = 80;
 
-int snakerows = kBoardRows / 2;
-int snakecols = kBoardCols / 2;
+bool alive = true;
 
-int dr = 0;
-int dc = -1;
+void
+Init_SnakeBody()
+{
+  SnakeBody.push_back({ kBoardRows / 2, kBoardCols / 2 });
+  SnakeBody.push_back({ kBoardRows / 2, kBoardCols / 2 + 1 });
+  SnakeBody.push_back({ kBoardRows / 2, kBoardCols / 2 + 2 });
+}
+
+bool
+Snake_Move(Step step)
+{
+  int nr = SnakeBody.front().row + step.dr;
+  int nc = SnakeBody.front().col + step.dc;
+
+  if (nr <= 0 || nr >= kBoardRows - 1 || nc <= 0 || nc >= kBoardCols - 1) {
+    return false;
+  }
+
+  SnakeBody.push_front({ nr, nc });
+  SnakeBody.pop_back();
+  return true;
+}
+
+void
+Draw_SnakeBody(Terminal& term)
+{
+  for (size_t i = 0; i < SnakeBody.size(); i++) {
+    term.move_to(SnakeBody[i].row, SnakeBody[i].col);
+    term.put(i == 0 ? "@" : "o");
+  }
+}
 
 void
 on_signal(int)
@@ -27,9 +69,12 @@ void
 install_signal_handler()
 {
   struct sigaction sig{};
+
   sig.sa_handler = on_signal;
   sigemptyset(&sig.sa_mask);
+
   sig.sa_flags = 0;
+
   ::sigaction(SIGINT, &sig, nullptr);
   ::sigaction(SIGTERM, &sig, nullptr);
 }
@@ -61,6 +106,26 @@ refresh(Terminal& term)
     term.put("|");
   }
 }
+
+Step
+Key_Direction(Key key)
+{
+  switch (key) {
+    case Key::Up:
+      return { -1, 0 };
+    case Key::Down:
+      return { +1, 0 };
+    case Key::Left:
+      return { 0, -1 };
+    case Key::Right:
+      return { 0, +1 };
+    case Key::Quit:
+    case Key::None:
+    case Key::Unknown:
+      break;
+  }
+  return { 0, 0 };
+}
 } // namespace snake
 
 int
@@ -70,14 +135,8 @@ main()
 
   snake::Terminal term;
 
-  /*
-for (int i = 0; i < snakelen; i++) {
-  term.move_to(snakerows, snakecols + i);
-  term.put("*");
-}
-  */
-
-  term.present();
+  snake::Step step = { 0, -1 };
+  snake::Init_SnakeBody();
 
   while (snake::go_running) {
     term.begin_frame();
@@ -88,50 +147,32 @@ for (int i = 0; i < snakelen; i++) {
     term.move_to(18, 30);
     term.put("SCORE");
 
-    term.move_to(snake::snakerows, snake::snakecols);
-    term.put("@");
-
     snake::refresh(term);
-    int nr = snake::snakerows + snake::dr;
-    int nc = snake::snakecols + snake::dc;
 
-    if (nr > 0 && nr < snake::kBoardRows - 1 && nc > 0 &&
-        nc < snake::kBoardCols - 1) {
-      snake::snakerows = nr;
-      snake::snakecols = nc;
+    if (snake::alive) {
+      snake::alive = snake::Snake_Move(step);
     }
 
-    term.move_to(snake::snakerows, snake::snakecols);
-    term.put("@");
+    snake::Draw_SnakeBody(term);
 
-    switch (snake::decode_key(term, snake::kFrameMs)) {
-      case snake::Key::Quit:
-        snake::go_running = 0;
-        return 0;
-      case snake::Key::Unknown:
-        break;
-      case snake::Key::None:
-        break;
-      case snake::Key::Down:
-        snake::dc = 0;
-        snake::dr = +1;
-        break;
-      case snake::Key::Left:
-        snake::dc = -1;
-        snake::dr = 0;
-        break;
-      case snake::Key::Right:
-        snake::dc = +1;
-        snake::dr = 0;
-        break;
-      case snake::Key::Up:
-        snake::dc = 0;
-        snake::dr = -1;
-        break;
-      default:
-        break;
+    if (!snake::alive) {
+      term.move_to(8, 20);
+      term.put("GAME OVER!");
     }
     term.present();
+
+    const snake::Key key = snake::decode_key(term, snake::kFrameMs);
+
+    if (key == snake::Key::Quit)
+      snake::go_running = 0;
+
+    snake::Step next = snake::Key_Direction(key);
+
+    bool is_none = (next.dr == 0 && next.dc == 0);
+    bool is_reverse = (step.dc == -next.dc && step.dr == -next.dr);
+
+    if (!is_none && !is_reverse)
+      step = next;
   }
 
   return 0;
