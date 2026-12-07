@@ -7,8 +7,8 @@ namespace snake {
 
 struct Cell
 {
-  int row;
-  int col;
+  int Gridrow;
+  int Gridcol;
 };
 
 struct Step
@@ -21,27 +21,40 @@ std::deque<Cell> SnakeBody;
 
 volatile sig_atomic_t go_running = 1;
 
-constexpr int kBoardRows = 16;
-constexpr int kBoardCols = 40;
+constexpr int kGridRows = 40; // 逻辑格子行数
+constexpr int kGridCols = 40; // 逻辑格子列数
 constexpr int kFrameMs = 80;
+constexpr int kCellWidth = 2;
 
 bool alive = true;
+
+int
+Screen_rows(int rows)
+{
+  return rows + 1;
+}
+
+int
+Screen_cols(int cols)
+{
+  return kCellWidth * cols + 2;
+}
 
 void
 Init_SnakeBody()
 {
-  SnakeBody.push_back({ kBoardRows / 2, kBoardCols / 2 });
-  SnakeBody.push_back({ kBoardRows / 2, kBoardCols / 2 + 1 });
-  SnakeBody.push_back({ kBoardRows / 2, kBoardCols / 2 + 2 });
+  SnakeBody.push_back({ kGridRows / 2, kGridCols / 2 });
+  SnakeBody.push_back({ kGridRows / 2, kGridCols / 2 + 1 });
+  SnakeBody.push_back({ kGridRows / 2, kGridCols / 2 + 2 });
 }
 
 bool
 Snake_Move(Step step)
 {
-  int nr = SnakeBody.front().row + step.dr;
-  int nc = SnakeBody.front().col + step.dc;
+  const int nr = SnakeBody.front().Gridrow + step.dr;
+  const int nc = SnakeBody.front().Gridcol + step.dc;
 
-  if (nr <= 0 || nr >= kBoardRows - 1 || nc <= 0 || nc >= kBoardCols - 1) {
+  if (nr < 0 || nr >= kGridRows || nc < 0 || nc >= kGridCols) {
     return false;
   }
 
@@ -53,9 +66,10 @@ Snake_Move(Step step)
 void
 Draw_SnakeBody(Terminal& term)
 {
-  for (size_t i = 0; i < SnakeBody.size(); i++) {
-    term.move_to(SnakeBody[i].row, SnakeBody[i].col);
-    term.put(i == 0 ? "@" : "o");
+  for (std::size_t i = 0; i < SnakeBody.size(); i++) {
+    term.move_to(Screen_rows(SnakeBody[i].Gridrow),
+                 Screen_cols(SnakeBody[i].Gridcol));
+    term.put(i == 0 ? "\033[33m██\033[0m" : "\033[32m██\033[0m");
   }
 }
 
@@ -82,28 +96,23 @@ install_signal_handler()
 void
 refresh(Terminal& term)
 {
-  for (int rows = 0, cols = 0; cols < snake::kBoardCols; cols++) {
-    term.move_to(rows, cols);
-    if (cols == 0 || cols == snake::kBoardCols - 1) {
-      term.put("+");
-    } else {
-      term.put("-");
-    }
-  }
-  for (int rows = snake::kBoardRows - 1, cols = 0; cols < snake::kBoardCols;
+  for (int rows = 0, cols = 0; cols < snake::Screen_cols(snake::kGridCols) + 2;
        cols++) {
     term.move_to(rows, cols);
-    if (cols == 0 || cols == snake::kBoardCols - 1) {
-      term.put("+");
-    } else {
-      term.put("-");
-    }
+    term.put("\033[97m█\033[0m");
   }
-  for (int rows = 1, cols = 0; rows < snake::kBoardRows - 1; rows++) {
+  for (int rows = snake::Screen_rows(snake::kGridRows) + 1, cols = 0;
+       cols < snake::Screen_cols(snake::kGridCols) + 2;
+       cols++) {
     term.move_to(rows, cols);
-    term.put("|");
-    term.put(std::string(kBoardCols - 2, ' '));
-    term.put("|");
+    term.put("\033[97m█\033[0m");
+  }
+  for (int rows = 1, cols = 0; rows < snake::Screen_rows(snake::kGridRows) + 1;
+       rows++) {
+    term.move_to(rows, cols);
+    term.put("\033[97m██\033[0m");
+    term.put(std::string(kCellWidth * kGridCols, ' '));
+    term.put("\033[97m██\033[0m");
   }
 }
 
