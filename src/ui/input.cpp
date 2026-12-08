@@ -19,6 +19,8 @@ decode_key(snake::Terminal& term, int timeout_ms)
           return Key::Down;
         case 'd':
           return Key::Right;
+        case 'r':
+          return Key::Refresh;
         default:
           return Key::Unknown;
       }

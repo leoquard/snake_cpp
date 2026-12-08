@@ -12,7 +12,8 @@ enum class Key
   Down,
   Left,
   Right,
-  Unknown
+  Unknown,
+  Refresh
 };
 
 Key

@@ -1,6 +1,7 @@
 #include "snake/ui/input.hpp"
 #include "snake/ui/terminal.hpp"
 #include <deque>
+#include <random>
 #include <signal.h>
 
 namespace snake {
@@ -17,7 +18,15 @@ struct Step
   int dc;
 };
 
+bool
+operator==(const Cell& a, const Cell& b)
+{
+  return a.Gridrow == b.Gridrow && a.Gridcol == b.Gridcol;
+}
+
 std::deque<Cell> SnakeBody;
+Cell Food;
+int Score = 0;
 
 volatile sig_atomic_t go_running = 1;
 
@@ -40,9 +49,40 @@ Screen_cols(int cols)
   return kCellWidth * cols + 2;
 }
 
+bool
+is_overlapping()
+{
+  for (std::size_t i = 0; i < SnakeBody.size(); i++) {
+    if (SnakeBody[i] == Food)
+      return true;
+  }
+  return false;
+}
+
+void
+Create_Food()
+{
+  static std::random_device rd;
+  static std::mt19937 gen(rd());
+  std::uniform_int_distribution<> FoodGrid(0, kGridCols - 1);
+
+  do {
+    Food.Gridrow = FoodGrid(gen);
+    Food.Gridcol = FoodGrid(gen);
+  } while (is_overlapping());
+}
+
+void
+Draw_Food(Terminal& term)
+{
+  term.move_to(Screen_rows(Food.Gridrow), Screen_cols(Food.Gridcol));
+  term.put("\U0001F534");
+}
+
 void
 Init_SnakeBody()
 {
+  SnakeBody.clear();
   SnakeBody.push_back({ kGridRows / 2, kGridCols / 2 });
   SnakeBody.push_back({ kGridRows / 2, kGridCols / 2 + 1 });
   SnakeBody.push_back({ kGridRows / 2, kGridCols / 2 + 2 });
@@ -57,9 +97,20 @@ Snake_Move(Step step)
   if (nr < 0 || nr >= kGridRows || nc < 0 || nc >= kGridCols) {
     return false;
   }
-
   SnakeBody.push_front({ nr, nc });
-  SnakeBody.pop_back();
+
+  if (Food == SnakeBody.front()) {
+    Create_Food();
+    Score++;
+  } else {
+    SnakeBody.pop_back();
+  }
+
+  for (std::size_t i = 1; i < SnakeBody.size(); i++) {
+    if (SnakeBody.front() == SnakeBody[i]) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -94,6 +145,16 @@ install_signal_handler()
 }
 
 void
+Draw_HUD(Terminal& term)
+{
+  term.move_to(Screen_rows(44), 22);
+  term.put("TIME");
+
+  term.move_to(Screen_rows(44), 66);
+  term.put("SCORE：" + std::to_string(Score));
+}
+
+void
 refresh(Terminal& term)
 {
   for (int rows = 0, cols = 0; cols < snake::Screen_cols(snake::kGridCols) + 2;
@@ -101,13 +162,13 @@ refresh(Terminal& term)
     term.move_to(rows, cols);
     term.put("\033[97m█\033[0m");
   }
-  for (int rows = snake::Screen_rows(snake::kGridRows) + 1, cols = 0;
+  for (int rows = snake::Screen_rows(snake::kGridRows), cols = 0;
        cols < snake::Screen_cols(snake::kGridCols) + 2;
        cols++) {
     term.move_to(rows, cols);
     term.put("\033[97m█\033[0m");
   }
-  for (int rows = 1, cols = 0; rows < snake::Screen_rows(snake::kGridRows) + 1;
+  for (int rows = 1, cols = 0; rows < snake::Screen_rows(snake::kGridRows);
        rows++) {
     term.move_to(rows, cols);
     term.put("\033[97m██\033[0m");
@@ -131,6 +192,7 @@ Key_Direction(Key key)
     case Key::Quit:
     case Key::None:
     case Key::Unknown:
+    case Key::Refresh:
       break;
   }
   return { 0, 0 };
@@ -147,16 +209,16 @@ main()
   snake::Step step = { 0, -1 };
   snake::Init_SnakeBody();
 
+  snake::Create_Food();
+
   while (snake::go_running) {
     term.begin_frame();
 
-    term.move_to(18, 10);
-    term.put("TIME");
-
-    term.move_to(18, 30);
-    term.put("SCORE");
-
     snake::refresh(term);
+
+    snake::Draw_Food(term);
+
+    snake::Draw_HUD(term);
 
     if (snake::alive) {
       snake::alive = snake::Snake_Move(step);
@@ -164,13 +226,26 @@ main()
 
     snake::Draw_SnakeBody(term);
 
-    if (!snake::alive) {
-      term.move_to(8, 20);
-      term.put("GAME OVER!");
-    }
-    term.present();
-
     const snake::Key key = snake::decode_key(term, snake::kFrameMs);
+
+    if (!snake::alive) {
+      term.move_to(20, 37);
+      term.put("GAME OVER!");
+
+      if (key == snake::Key::Refresh) {
+        snake::Init_SnakeBody();
+
+        snake::Create_Food();
+
+        snake::alive = true;
+
+        step = { 0, -1 };
+
+        snake::Score = 0;
+      }
+    }
+
+    term.present();
 
     if (key == snake::Key::Quit)
       snake::go_running = 0;
