@@ -1,14 +1,13 @@
 #include "snake/ui/draw.hpp"
 #include "snake/core/game.hpp"
-#include "snake/core/snake.hpp"
 #include "snake/ui/Cell.hpp"
 
 namespace snake {
 
 void
-Draw::Draw_SnakeBody(Terminal& term, const Snake& snake)
+Draw::Draw_SnakeBody(Terminal& term, const Game& game)
 {
-  const auto& body = snake.Get_SnakeBody();
+  const auto& body = game.snake();
   for (std::size_t i = 0; i < body.size(); i++) {
     term.move_to(Screen_rows(body[i].Gridrow), Screen_cols(body[i].Gridcol));
     term.put(i == 0 ? "\033[33m██\033[0m" : "\033[32m██\033[0m");

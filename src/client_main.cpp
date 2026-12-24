@@ -11,10 +11,6 @@ namespace snake {
 
 volatile sig_atomic_t go_running = 1;
 
-constexpr int kFrameMs = 80;
-
-bool alive = true;
-
 void
 on_signal(int)
 {
@@ -66,14 +62,8 @@ main()
   snake::install_signal_handler();
 
   snake::Terminal term;
-  snake::Snake snake;
   snake::Game game;
   snake::Draw draw;
-
-  snake::Step step = { 0, -1 };
-  snake.Init_SnakeBody();
-
-  game.Create_Food(snake);
 
   while (snake::go_running) {
     term.begin_frame();
@@ -84,28 +74,20 @@ main()
 
     draw.Draw_HUD(term, game);
 
-    if (snake::alive) {
-      snake::alive = snake.Snake_Move(step, game);
+    if (game.alive()) {
+      game.set_alive(game.Snake_Move(game.step()));
     }
 
-    draw.Draw_SnakeBody(term, snake);
+    draw.Draw_SnakeBody(term, game);
 
-    const snake::Key key = snake::decode_key(term, snake::kFrameMs);
+    const snake::Key key = snake::decode_key(term, game.tick_ms());
 
-    if (!snake::alive) {
+    if (!game.alive()) {
       term.move_to(20, 37);
       term.put("GAME OVER!");
 
       if (key == snake::Key::Refresh) {
-        snake.Init_SnakeBody();
-
-        game.Create_Food(snake);
-
-        snake::alive = true;
-
-        step = { 0, -1 };
-
-        game.RefreshScore();
+        game.restart();
       }
     }
 
@@ -115,9 +97,8 @@ main()
       snake::go_running = 0;
 
     snake::Step next = snake::Key_Direction(key);
-
-    if (!snake::is_none(next) && !snake::is_reverse(step, next))
-      step = next;
+    if (!snake::is_none(next) && !snake::is_reverse(game.step(), next))
+      game.set_step(next);
   }
 
   return 0;

@@ -9,7 +9,6 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 
 add_library(snake_core STATIC
   src/core/game.cpp
-  src/core/snake.cpp
 )
 target_include_directories(snake_core PUBLIC include)
 
